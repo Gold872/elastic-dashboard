@@ -87,13 +87,13 @@ void main() {
 
         expect(preferences.getString(PrefKeys.ipAddress), '10.3.53.2');
       });
-      test('SystemCore Wifi', () async {
-        await dashboardModel.changeIPAddressMode(IPAddressMode.systemCoreAP);
+      test('Systemcore Wifi', () async {
+        await dashboardModel.changeIPAddressMode(IPAddressMode.systemcoreAP);
 
         expect(preferences.getString(PrefKeys.ipAddress), '172.30.0.1');
       });
-      test('SystemCore mDNS', () async {
-        await dashboardModel.changeIPAddressMode(IPAddressMode.systemCoremDNS);
+      test('Systemcore mDNS', () async {
+        await dashboardModel.changeIPAddressMode(IPAddressMode.systemcoremDNS);
 
         expect(preferences.getString(PrefKeys.ipAddress), 'robot.local');
       });
@@ -112,11 +112,11 @@ void main() {
       NTServerTarget.robotCode.index,
     );
 
-    await dashboardModel.changeNTTargetServer(NTServerTarget.systemCore);
+    await dashboardModel.changeNTTargetServer(NTServerTarget.systemcore);
 
     expect(
       preferences.getInt(PrefKeys.ntTargetServer),
-      NTServerTarget.systemCore.index,
+      NTServerTarget.systemcore.index,
     );
   });
 
