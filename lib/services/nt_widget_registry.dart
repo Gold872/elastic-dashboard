@@ -34,6 +34,7 @@ import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/swerve_drive_wi
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/three_axis_accelerometer.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/ultrasonic.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/nt_widget.dart';
+import 'package:elastic_dashboard/widgets/nt_widgets/runtime_declarative_widget.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/boolean_box.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/graph.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/large_text_display.dart';
@@ -891,6 +892,98 @@ class NTWidgetRegistry {
       defaultWidth: registration.defaultWidth,
       defaultHeight: registration.defaultHeight,
     );
+  }
+
+  /// Registers an AOT-safe declarative `RuntimeWidgetSpec` loaded from JSON.
+  static void registerRuntimeSpec(RuntimeWidgetSpec spec) {
+    ensureInitialized();
+    final allNames = {
+      spec.name,
+      ...spec.aliases,
+      ...spec.matcher.sendableTypes,
+    };
+    for (final alias in allNames) {
+      _aliasToCanonicalMap[alias] = spec.name;
+      _externalRegistrations.add(alias);
+    }
+
+    if (spec.isMultiTopic) {
+      _multiTopicMatchers[spec.name] = spec.matcher;
+      registerMultiTopic(
+        name: spec.name,
+        aliases: {...spec.aliases, ...spec.matcher.sendableTypes},
+        model:
+            ({
+              required NTConnection ntConnection,
+              required SharedPreferences preferences,
+              required String topic,
+              double? period,
+            }) => RuntimeMultiTopicWidgetModel(
+              spec: spec,
+              ntConnection: ntConnection,
+              preferences: preferences,
+              topic: topic,
+              period: period,
+            ),
+        widget: RuntimeDeclarativeWidget.new,
+        fromJson:
+            ({
+              required Map<String, dynamic> jsonData,
+              required NTConnection ntConnection,
+              required SharedPreferences preferences,
+            }) => RuntimeMultiTopicWidgetModel.fromJson(
+              spec: spec,
+              ntConnection: ntConnection,
+              preferences: preferences,
+              jsonData: jsonData,
+            ),
+        minWidth: spec.minWidth,
+        minHeight: spec.minHeight,
+        defaultWidth: spec.defaultWidth,
+        defaultHeight: spec.defaultHeight,
+        matcher: spec.matcher,
+      );
+    } else {
+      _singleTopicMatchers[spec.name] = spec.matcher;
+      registerSingleTopic(
+        name: spec.name,
+        aliases: spec.aliases,
+        model:
+            ({
+              required NTConnection ntConnection,
+              required SharedPreferences preferences,
+              required String topic,
+              NT4Type? dataType,
+              double? period,
+              NT4StructMeta? ntStructMeta,
+            }) => RuntimeSingleTopicWidgetModel(
+              spec: spec,
+              ntConnection: ntConnection,
+              preferences: preferences,
+              topic: topic,
+              dataType: dataType,
+              period: period,
+              ntStructMeta: ntStructMeta,
+            ),
+        widget: RuntimeDeclarativeWidget.new,
+        fromJson:
+            ({
+              required Map<String, dynamic> jsonData,
+              required NTConnection ntConnection,
+              required SharedPreferences preferences,
+            }) => RuntimeSingleTopicWidgetModel.fromJson(
+              spec: spec,
+              ntConnection: ntConnection,
+              preferences: preferences,
+              jsonData: jsonData,
+            ),
+        minWidth: spec.minWidth,
+        minHeight: spec.minHeight,
+        defaultWidth: spec.defaultWidth,
+        defaultHeight: spec.defaultHeight,
+        matcher: spec.matcher,
+      );
+    }
   }
 
   static void unregister(String name) {

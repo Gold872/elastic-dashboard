@@ -28,6 +28,7 @@ import 'package:elastic_dashboard/services/field_images.dart';
 import 'package:elastic_dashboard/services/log.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/nt_widget_registry.dart';
+import 'package:elastic_dashboard/services/runtime_widget_loader.dart';
 import 'package:elastic_dashboard/services/settings.dart';
 
 void main() async {
@@ -80,6 +81,10 @@ void main() async {
   Logger.level = logLevel;
 
   NTWidgetRegistry.ensureInitialized();
+  if (!kIsWeb) {
+    final String appFolderPath = (await getApplicationSupportDirectory()).path;
+    await RuntimeWidgetLoader.loadFromDirectoryPath('$appFolderPath/widgets');
+  }
 
   String ipAddress =
       preferences.getString(PrefKeys.ipAddress) ?? Defaults.ipAddress;
