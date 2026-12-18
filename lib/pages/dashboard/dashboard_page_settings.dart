@@ -301,10 +301,10 @@ mixin DashboardPageSettings on DashboardPageViewModel {
           ),
         );
         break;
-      case IPAddressMode.systemCoremDNS:
+      case IPAddressMode.systemcoremDNS:
         updateIPAddress('robot.local');
         break;
-      case IPAddressMode.systemCoreAP:
+      case IPAddressMode.systemcoreAP:
         updateIPAddress('172.30.0.1');
         break;
       case IPAddressMode.localhost:

@@ -320,19 +320,19 @@ void main() {
     await widgetTester.tap(ntServerMode);
     await widgetTester.pumpAndSettle();
 
-    expect(find.text('SystemCore Internal'), findsOneWidget);
+    expect(find.text('Systemcore Internal'), findsOneWidget);
 
-    await widgetTester.tap(find.text('SystemCore Internal'));
+    await widgetTester.tap(find.text('Systemcore Internal'));
     await widgetTester.pumpAndSettle();
 
     expect(find.text('Robot Code'), findsNothing);
-    expect(find.text('SystemCore Internal'), findsOneWidget);
+    expect(find.text('Systemcore Internal'), findsOneWidget);
     expect(
       preferences.getInt(PrefKeys.ntTargetServer),
-      NTServerTarget.systemCore.index,
+      NTServerTarget.systemcore.index,
     );
 
-    await widgetTester.tap(find.text('SystemCore Internal'));
+    await widgetTester.tap(find.text('Systemcore Internal'));
     await widgetTester.pumpAndSettle();
 
     expect(find.text('Robot Code'), findsOneWidget);
