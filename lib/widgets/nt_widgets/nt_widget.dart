@@ -10,7 +10,7 @@ import 'package:elastic_dashboard/services/nt_widget_registry.dart';
 import 'package:elastic_dashboard/services/settings.dart';
 import 'package:elastic_dashboard/services/widget_defaults_store.dart';
 
-sealed class NTWidgetModel extends ChangeNotifier {
+abstract class NTWidgetModel extends ChangeNotifier {
   String get type;
 
   final NTConnection ntConnection;

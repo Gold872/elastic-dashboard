@@ -1,15 +1,15 @@
 import 'package:dot_cast/dot_cast.dart';
+import 'package:elastic_sdk/elastic_sdk.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'package:elastic_dashboard/services/log.dart';
 import 'package:elastic_dashboard/services/nt4_client.dart';
-import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/settings.dart';
 import 'package:elastic_dashboard/services/widget_defaults_store.dart';
-import 'package:elastic_dashboard/services/widget_matcher.dart';
 import 'package:elastic_dashboard/widgets/draggable_containers/draggable_widget_container.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/accelerometer.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/camera_stream.dart';
@@ -73,6 +73,107 @@ typedef MultiTopicNTModelProvider<T extends MultiTopicNTWidgetModel> =
 
 typedef NTWidgetProvider<T extends NTWidget> = T Function({Key? key});
 
+class _SdkNTWidgetModelAdapter extends NTWidgetModel {
+  final ElasticWidgetModel sdkModel;
+  final bool isMultiTopic;
+  NT4Type? dataType;
+
+  _SdkNTWidgetModelAdapter({
+    required this.sdkModel,
+    required this.isMultiTopic,
+    required super.ntConnection,
+    required super.preferences,
+    this.dataType,
+  }) : super(topic: sdkModel.topic, period: sdkModel.period) {
+    if (sdkModel is SingleTopicElasticWidgetModel) {
+      dataType ??= (sdkModel as SingleTopicElasticWidgetModel).dataType;
+    }
+    sdkModel.addListener(notifyListeners);
+  }
+
+  @override
+  String get type => sdkModel.type;
+
+  @override
+  String get topic => sdkModel.topic;
+
+  @override
+  set topic(String value) {
+    super.topic = value;
+    sdkModel.topic = value;
+  }
+
+  @override
+  double get period => sdkModel.period;
+
+  @override
+  set period(double value) {
+    super.period = value;
+    sdkModel.period = value;
+  }
+
+  @override
+  void init() => sdkModel.init();
+
+  @override
+  void unSubscribe() => sdkModel.unSubscribe();
+
+  @override
+  void resetSubscription() => sdkModel.resetSubscription();
+
+  @override
+  void softDispose({bool deleting = false}) =>
+      sdkModel.softDispose(deleting: deleting);
+
+  @override
+  void dispose() {
+    sdkModel.removeListener(notifyListeners);
+    sdkModel.dispose();
+    super.dispose();
+  }
+
+  @override
+  Map<String, dynamic> toPropertiesJson() => sdkModel.toPropertiesJson();
+
+  @override
+  Map<String, dynamic> toJson() => {
+    ...super.toJson(),
+    ...sdkModel.toJson(),
+    if (!isMultiTopic && dataType != null) 'data_type': dataType!.serialize(),
+  };
+
+  @override
+  List<String> getAvailableDisplayTypes() {
+    if (isMultiTopic) {
+      return NTWidgetRegistry.getAvailableDisplayTypesForMultiTopic(type);
+    }
+    final resolvedType = dataType ?? ntConnection.getTopicFromName(topic)?.type;
+    return NTWidgetRegistry.getAvailableDisplayTypesForSingleTopic(
+      dataType: resolvedType,
+      currentType: type,
+    );
+  }
+
+  @override
+  List<Widget> getEditProperties(BuildContext context) =>
+      sdkModel.buildEditProperties(context);
+}
+
+class _SdkNTWidgetAdapter extends NTWidget {
+  final ElasticWidgetFactory widgetFactory;
+
+  const _SdkNTWidgetAdapter({super.key, required this.widgetFactory});
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.watch<NTWidgetModel>();
+    if (model is! _SdkNTWidgetModelAdapter) {
+      return const SizedBox.shrink();
+    }
+    return ElasticModelScope(model: model.sdkModel, child: widgetFactory());
+  }
+}
+
 class NTWidgetRegistry {
   static final Map<String, NTWidgetProvider> _widgetNameBuildMap = {};
 
@@ -89,6 +190,7 @@ class NTWidgetRegistry {
   static final Map<String, String> _aliasToCanonicalMap = {};
   static final Map<String, WidgetMatcher> _singleTopicMatchers = {};
   static final Map<String, WidgetMatcher> _multiTopicMatchers = {};
+  static final Set<String> _externalRegistrations = {};
 
   static const double _normalSize = 128.0;
 
@@ -100,6 +202,7 @@ class NTWidgetRegistry {
       return;
     }
 
+    NT4Type.onParseDebug ??= logger.debug;
     logger.info('Configuring NT Widget Builder');
 
     // Boolean single-topic widgets (ordered by display priority)
@@ -697,6 +800,99 @@ class NTWidgetRegistry {
         _widgetNameBuildMap.containsKey(name);
   }
 
+  static WidgetConfigContext _buildConfigContext(
+    SharedPreferences preferences,
+  ) => WidgetConfigContext(
+    defaultPeriod:
+        preferences.getDouble(PrefKeys.defaultPeriod) ?? Defaults.defaultPeriod,
+    defaultGraphPeriod:
+        preferences.getDouble(PrefKeys.defaultGraphPeriod) ??
+        Defaults.defaultGraphPeriod,
+    gridSize: preferences.getInt(PrefKeys.gridSize) ?? Defaults.gridSize,
+    cornerRadius:
+        preferences.getDouble(PrefKeys.cornerRadius) ?? Defaults.cornerRadius,
+  );
+
+  /// Registers a compile-time `ElasticPlugin` and all of its widget entries.
+  static void registerPlugin(ElasticPlugin plugin) {
+    ensureInitialized();
+    for (final registration in plugin.widgets) {
+      registerSdkWidget(registration);
+    }
+    plugin.onRegister();
+  }
+
+  /// Registers an `ElasticWidgetRegistration` from `package:elastic_sdk`.
+  static void
+  registerSdkWidget<M extends ElasticWidgetModel, W extends ElasticWidget>(
+    ElasticWidgetRegistration<M, W> registration,
+  ) {
+    ensureInitialized();
+    final allNames = {
+      registration.name,
+      ...registration.aliases,
+      ...registration.matcher.sendableTypes,
+    };
+    for (final alias in allNames) {
+      _aliasToCanonicalMap[alias] = registration.name;
+      _externalRegistrations.add(alias);
+    }
+    if (registration.isMultiTopic) {
+      _multiTopicMatchers[registration.name] = registration.matcher;
+    } else {
+      _singleTopicMatchers[registration.name] = registration.matcher;
+    }
+
+    registerWithAlias(
+      names: allNames,
+      model:
+          ({
+            required NTConnection ntConnection,
+            required SharedPreferences preferences,
+            required String topic,
+            NT4Type? dataType,
+            double? period,
+            NT4StructMeta? ntStructMeta,
+          }) => _SdkNTWidgetModelAdapter(
+            sdkModel: registration.createModel(
+              telemetry: ntConnection,
+              config: _buildConfigContext(preferences),
+              topic: topic,
+              dataType: dataType,
+              period: period,
+            ),
+            isMultiTopic: registration.isMultiTopic,
+            ntConnection: ntConnection,
+            preferences: preferences,
+            dataType: dataType,
+          ),
+      widget: ({Key? key}) => _SdkNTWidgetAdapter(
+        key: key,
+        widgetFactory: registration.buildWidget,
+      ),
+      fromJson:
+          ({
+            required Map<String, dynamic> jsonData,
+            required NTConnection ntConnection,
+            required SharedPreferences preferences,
+          }) => _SdkNTWidgetModelAdapter(
+            sdkModel: registration.fromJson(
+              telemetry: ntConnection,
+              config: _buildConfigContext(preferences),
+              jsonData: jsonData,
+            ),
+            isMultiTopic: registration.isMultiTopic,
+            ntConnection: ntConnection,
+            preferences: preferences,
+            dataType: NT4Type.parseNullable(tryCast(jsonData['data_type'])),
+          ),
+      minWidth: registration.minWidth,
+      minHeight: registration.minHeight,
+      defaultWidth: registration.defaultWidth,
+      defaultHeight: registration.defaultHeight,
+    );
+  }
+
   static void unregister(String name) {
     final canonical = _aliasToCanonicalMap[name] ?? name;
     final relatedAliases = _aliasToCanonicalMap.entries
@@ -712,9 +908,17 @@ class NTWidgetRegistry {
       _defaultWidthMap.remove(key);
       _defaultHeightMap.remove(key);
       _aliasToCanonicalMap.remove(key);
+      _externalRegistrations.remove(key);
     }
     _singleTopicMatchers.remove(canonical);
     _multiTopicMatchers.remove(canonical);
+  }
+
+  @visibleForTesting
+  static void resetExternalRegistrations() {
+    for (final name in _externalRegistrations.toList()) {
+      unregister(name);
+    }
   }
 
   static void registerSingleTopic<

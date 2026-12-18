@@ -229,7 +229,7 @@ class NTWidgetContainerModel extends WidgetContainerModel {
     final currentTopic = childModel.topic;
     final currentStructMeta = switch (childModel) {
       SingleTopicNTWidgetModel(ntStructMeta: var ntStructMeta) => ntStructMeta,
-      MultiTopicNTWidgetModel() => null,
+      NTWidgetModel() => null,
     };
     final currentDataType = childModel is SingleTopicNTWidgetModel
         ? cast<SingleTopicNTWidgetModel>(childModel).dataType
@@ -441,7 +441,7 @@ class NTWidgetContainerModel extends WidgetContainerModel {
       switch (childModel) {
         SingleTopicNTWidgetModel(ntStructMeta: var ntStructMeta) =>
           ntStructMeta,
-        MultiTopicNTWidgetModel() => null,
+        NTWidgetModel() => null,
       },
       type,
       childModel.topic,

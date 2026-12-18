@@ -168,10 +168,45 @@ class NetworkTableTreeRow {
         );
       }
 
+      final matchedPluginTable = NTWidgetRegistry.matchUntypedTableWidgetType(
+        hasRow,
+      );
+      if (matchedPluginTable != null) {
+        return NTWidgetRegistry.buildNTModelFromType(
+          ntConnection,
+          preferences,
+          null,
+          matchedPluginTable,
+          topic,
+        );
+      }
+
       return null;
     }
 
-    return getNTWidgetFromTopic(ntConnection, preferences, entry!);
+    final builtInSingleTopic = getNTWidgetFromTopic(
+      ntConnection,
+      preferences,
+      entry!,
+    );
+    if (builtInSingleTopic != null) {
+      return builtInSingleTopic;
+    }
+
+    final matchedCustomSingleTopic =
+        NTWidgetRegistry.matchPrimarySingleTopicWidgetType(entry!.type);
+    if (matchedCustomSingleTopic != null) {
+      return NTWidgetRegistry.buildNTModelFromType(
+        ntConnection,
+        preferences,
+        entry!.meta,
+        matchedCustomSingleTopic,
+        entry!.topic.name,
+        dataType: entry!.type,
+      );
+    }
+
+    return null;
   }
 
   Future<String?> getTypeString(String typeTopic) async =>

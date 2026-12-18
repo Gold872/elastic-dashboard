@@ -9,22 +9,28 @@ import 'package:flutter/foundation.dart';
 
 import 'package:collection/collection.dart';
 import 'package:dot_cast/dot_cast.dart';
+import 'package:elastic_sdk/elastic_sdk.dart';
 import 'package:msgpack_dart/msgpack_dart.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:elastic_dashboard/services/log.dart';
-import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/struct_schemas/nt_struct.dart';
 
-class NT4Subscription extends ValueNotifier<Object?> {
+export 'package:elastic_sdk/elastic_sdk.dart'
+    show NT4Topic, TelemetryStructMeta, TelemetrySubscription;
+
+class NT4Subscription extends ValueNotifier<Object?>
+    implements TelemetrySubscription {
+  @override
   final String topic;
   final NT4SubscriptionOptions options;
   final int uid;
 
   Object? currentValue;
+  @override
   int timestamp = 0;
 
-  final List<Function(Object?, int)> _listeners = [];
+  final List<void Function(Object?, int)> _listeners = [];
 
   NT4Subscription({
     required this.topic,
@@ -36,11 +42,13 @@ class NT4Subscription extends ValueNotifier<Object?> {
   String toString() =>
       'NT4Subscription(Topic: $topic, Options: $options, Uid: $uid)';
 
-  void listen(Function(Object?, int) onChanged) {
+  @override
+  void listen(void Function(Object? value, int timestamp) onChanged) {
     _listeners.add(onChanged);
     onChanged(value, timestamp);
   }
 
+  @override
   Stream<Object?> periodicStream({bool yieldAll = true}) async* {
     final Duration delayTime = Duration(
       microseconds: (options.periodicRateSeconds * 1e6).round(),
@@ -59,6 +67,7 @@ class NT4Subscription extends ValueNotifier<Object?> {
     }
   }
 
+  @override
   Stream<({Object? value, DateTime timestamp})> timestampedStream({
     bool yieldAll = false,
   }) async* {
@@ -144,12 +153,15 @@ class NT4Subscription extends ValueNotifier<Object?> {
   int get hashCode => Object.hashAll([topic, options]);
 }
 
-class NT4StructMeta {
+class NT4StructMeta implements TelemetryStructMeta {
+  @override
   final List<String> path;
+  @override
   final String schemaName;
 
   NT4Type? _type;
 
+  @override
   NT4Type? get type {
     if (schema == null) {
       return _type;
@@ -216,6 +228,7 @@ class NT4StructMeta {
     );
   }
 
+  @override
   Map<String, dynamic> toJson() => {
     'path': path,
     'schema_name': schemaName,
@@ -280,47 +293,6 @@ class NT4SubscriptionOptions {
   @override
   String toString() =>
       'NT4SubscriptionOptions(Periodic: $periodicRateSeconds, All: $all, TopicsOnly: $topicsOnly, Prefix: $prefix, Struct Meta: $structMeta)';
-}
-
-class NT4Topic {
-  final String name;
-  final NT4Type type;
-  int id;
-  int pubUID;
-  final Map<String, dynamic> properties;
-
-  NT4Topic({
-    required this.name,
-    required this.type,
-    this.id = 0,
-    this.pubUID = 0,
-    required this.properties,
-  });
-
-  @override
-  String toString() =>
-      'NT4Topic(Name: $name, Type: $type, ID: $id, PubUID: $pubUID, Properties: $properties)';
-
-  Map<String, dynamic> toPublishJson() => {
-    'name': name,
-    'type': type.serialize(),
-    'pubuid': pubUID,
-  };
-
-  Map<String, dynamic> toUnpublishJson() => {'name': name, 'pubuid': pubUID};
-
-  Map<String, dynamic> toPropertiesJson() => {
-    'name': name,
-    'update': properties,
-  };
-
-  int getTypeId() => type.typeId;
-
-  bool get isRetained =>
-      properties.containsKey('retained') && properties['retained'];
-
-  bool get isPersistent =>
-      properties.containsKey('persistent') && properties['persistent'];
 }
 
 class NT4Client {
@@ -398,6 +370,7 @@ class NT4Client {
     this.onConnect,
     this.onDisconnect,
   }) {
+    NT4Type.onParseDebug ??= logger.debug;
     Future.delayed(const Duration(seconds: 1, milliseconds: 500), () {
       _connect();
 
