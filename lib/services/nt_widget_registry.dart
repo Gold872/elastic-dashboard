@@ -8,6 +8,7 @@ import 'package:elastic_dashboard/services/nt4_client.dart';
 import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/settings.dart';
+import 'package:elastic_dashboard/services/widget_defaults_store.dart';
 import 'package:elastic_dashboard/services/widget_matcher.dart';
 import 'package:elastic_dashboard/widgets/draggable_containers/draggable_widget_container.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/accelerometer.dart';
@@ -546,11 +547,32 @@ class NTWidgetRegistry {
     String topic, {
     NT4Type? dataType,
     double? period,
+    bool ignoreSavedDefaults = false,
   }) {
+    ensureInitialized();
+
+    final canonical = canonicalName(type);
+    final savedDefaults = ignoreSavedDefaults
+        ? null
+        : WidgetDefaultsStore.getDefaults(preferences, canonical);
+
+    if (savedDefaults != null && _modelJsonBuildMap.containsKey(type)) {
+      final mergedJson = <String, dynamic>{
+        ...savedDefaults,
+        'topic': topic,
+        'data_type': ?dataType?.serialize(),
+        'struct_meta': ?ntStructMeta?.toJson(),
+        'period': ?period,
+      };
+      return _modelJsonBuildMap[type]!(
+        ntConnection: ntConnection,
+        preferences: preferences,
+        jsonData: mergedJson,
+      );
+    }
+
     period ??=
         preferences.getDouble(PrefKeys.defaultPeriod) ?? Defaults.defaultPeriod;
-
-    ensureInitialized();
 
     if (_modelNameBuildMap.containsKey(type)) {
       return _modelNameBuildMap[type]!(

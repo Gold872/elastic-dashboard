@@ -8,6 +8,7 @@ import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/nt_widget_registry.dart';
 import 'package:elastic_dashboard/services/settings.dart';
+import 'package:elastic_dashboard/services/widget_defaults_store.dart';
 
 sealed class NTWidgetModel extends ChangeNotifier {
   String get type;
@@ -56,6 +57,10 @@ sealed class NTWidgetModel extends ChangeNotifier {
 
   @mustCallSuper
   Map<String, dynamic> toJson() => {'topic': topic, 'period': period};
+
+  /// Reusable settings map excluding instance-specific topic/type bindings (#215).
+  Map<String, dynamic> toPropertiesJson() =>
+      WidgetDefaultsStore.extractReusableProperties(toJson());
 
   void init();
 
