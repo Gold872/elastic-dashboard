@@ -6,12 +6,16 @@ version: 2027.0.0-beta1
 environment:
   sdk: '^3.13.0'
 
+workspace:
+  - packages/elastic_sdk
+
 dependencies:
   animations: ^2.1.1
   collection: ^1.19.1
   decimal: ^3.2.4
   dot_cast: ^1.2.0
   dropdown_button2: ^4.0.0
+  elastic_sdk: any
   elegant_notification: ^2.5.5
   file_selector: ^1.0.4
   fl_chart: ^1.1.1

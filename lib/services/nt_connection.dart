@@ -1,10 +1,14 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:elastic_sdk/elastic_sdk.dart';
+
 import 'package:elastic_dashboard/services/ds_interop.dart';
 import 'package:elastic_dashboard/services/nt4_client.dart';
-import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/settings.dart';
 import 'package:elastic_dashboard/services/struct_schemas/nt_struct.dart';
+
+export 'package:elastic_sdk/elastic_sdk.dart'
+    show TelemetryClient, TelemetrySubscription;
 
 typedef SubscriptionIdentification = ({
   String topic,
@@ -28,7 +32,7 @@ enum NTServerTarget {
   }
 }
 
-class NTConnection {
+class NTConnection implements TelemetryClient {
   late NT4Client _ntClient;
   late DSInteropClient _dsClient;
   final SchemaManager schemaManager = SchemaManager();
@@ -40,7 +44,13 @@ class NTConnection {
   final ValueNotifier<bool> _ntConnected = ValueNotifier(false);
   ValueNotifier<bool> get ntConnected => _ntConnected;
 
+  @override
+  ValueListenable<bool> get connected => _ntConnected;
+
   bool get isNT4Connected => _ntConnected.value;
+
+  @override
+  bool get isConnected => isNT4Connected;
 
   bool get isDSConnected => _dsClient.connectionStatus.value;
 
@@ -48,6 +58,7 @@ class NTConnection {
   ValueNotifier<int?> get dsHeight => _dsClient.dsHeightNotifier;
   ValueNotifier<String?> get dsIpAddress => _dsClient.ipNotifier;
 
+  @override
   int get serverTime => _ntClient.getServerTimeUS();
 
   @visibleForTesting
@@ -101,27 +112,33 @@ class NTConnection {
     _dsClient = DSInteropClient();
   }
 
+  @override
   void addConnectedListener(VoidCallback callback) {
     onConnectedListeners.add(callback);
   }
 
+  @override
   void removeConnectedListener(VoidCallback callback) {
     onConnectedListeners.remove(callback);
   }
 
+  @override
   void addDisconnectedListener(VoidCallback callback) {
     onDisconnectedListeners.add(callback);
   }
 
+  @override
   void removeDisconnectedListener(VoidCallback callback) {
     onDisconnectedListeners.remove(callback);
   }
 
-  void addTopicAnnounceListener(Function(NT4Topic topic) onAnnounce) {
+  @override
+  void addTopicAnnounceListener(void Function(NT4Topic topic) onAnnounce) {
     _ntClient.addTopicAnnounceListener(onAnnounce);
   }
 
-  void removeTopicAnnounceListener(Function(NT4Topic topic) onAnnounce) {
+  @override
+  void removeTopicAnnounceListener(void Function(NT4Topic topic) onAnnounce) {
     _ntClient.removeTopicAnnounceListener(onAnnounce);
   }
 
@@ -190,6 +207,7 @@ class NTConnection {
     _ntClient.setServerPort(mode.port);
   }
 
+  @override
   NT4Subscription subscribe(String topic, [double period = 0.1]) =>
       subscribeWithOptions(
         topic,
@@ -226,12 +244,14 @@ class NTConnection {
     return newSubscription;
   }
 
+  @override
   NT4Subscription subscribeAll(String topic, [double period = 0.1]) =>
       subscribeWithOptions(
         topic,
         NT4SubscriptionOptions(periodicRateSeconds: period, all: true),
       );
 
+  @override
   void unSubscribe(NT4Subscription subscription) {
     if (!subscriptionUseCount.containsKey(subscription)) {
       _ntClient.unSubscribe(subscription);
@@ -252,12 +272,14 @@ class NTConnection {
   NT4Topic? getTopicFromSubscription(NT4Subscription subscription) =>
       _ntClient.getTopicFromName(subscription.topic);
 
+  @override
   NT4Topic? getTopicFromName(String topic) => _ntClient.getTopicFromName(topic);
 
   void publishTopic(NT4Topic topic) {
     _ntClient.publishTopic(topic);
   }
 
+  @override
   NT4Topic publishNewTopic(
     String name,
     NT4Type type, {
@@ -266,13 +288,16 @@ class NTConnection {
 
   bool isTopicPublished(NT4Topic? topic) => _ntClient.isTopicPublished(topic);
 
+  @override
   Object? getLastAnnouncedValue(String topic) =>
       _ntClient.lastAnnouncedValues[topic];
 
+  @override
   void unpublishTopic(NT4Topic topic) {
     _ntClient.unpublishTopic(topic);
   }
 
+  @override
   void updateDataFromSubscription(
     NT4Subscription subscription,
     dynamic data, [
@@ -281,6 +306,7 @@ class NTConnection {
     _ntClient.addSampleFromName(subscription.topic, data, timestamp);
   }
 
+  @override
   void updateDataFromTopic(NT4Topic topic, dynamic data, [int? timestamp]) {
     _ntClient.addSample(topic, data, timestamp);
   }
