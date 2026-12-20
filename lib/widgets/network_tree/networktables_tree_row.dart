@@ -124,21 +124,25 @@ class NetworkTableTreeRow {
     NT4Type entryType = entry.type;
 
     if (entryType.dataType == NT4DataType.boolean) {
-      return BooleanBoxModel(
-        ntConnection: ntConnection,
-        preferences: preferences,
-        topic: entry.topic.name,
+      final model = NTWidgetRegistry.buildNTModelFromType(
+        ntConnection,
+        preferences,
+        entry.meta,
+        BooleanBox.widgetType,
+        entry.topic.name,
         dataType: entryType,
-        ntStructMeta: entry.meta,
       );
+      return model is SingleTopicNTWidgetModel ? model : null;
     } else if (entryType.isViewable) {
-      return TextDisplayModel(
-        ntConnection: ntConnection,
-        preferences: preferences,
-        topic: entry.topic.name,
+      final model = NTWidgetRegistry.buildNTModelFromType(
+        ntConnection,
+        preferences,
+        entry.meta,
+        TextDisplay.widgetType,
+        entry.topic.name,
         dataType: entryType,
-        ntStructMeta: entry.meta,
       );
+      return model is SingleTopicNTWidgetModel ? model : null;
     }
 
     return null;
@@ -155,10 +159,12 @@ class NetworkTableTreeRow {
           (hasRow('description') || hasRow('connected'));
 
       if (isCameraStream) {
-        return CameraStreamModel(
-          ntConnection: ntConnection,
-          preferences: preferences,
-          topic: topic,
+        return NTWidgetRegistry.buildNTModelFromType(
+          ntConnection,
+          preferences,
+          null,
+          CameraStreamWidget.widgetType,
+          topic,
         );
       }
 

@@ -6,22 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:elastic_dashboard/services/nt4_client.dart';
 import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
+import 'package:elastic_dashboard/services/nt_widget_registry.dart';
 import 'package:elastic_dashboard/services/settings.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/dropdown_chooser.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/split_button_chooser.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/boolean_box.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/graph.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/large_text_display.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/match_time.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/multi_color_view.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/number_bar.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/number_slider.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/radial_gauge.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/single_color_view.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/text_display.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/toggle_button.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/toggle_switch.dart';
-import 'package:elastic_dashboard/widgets/nt_widgets/single_topic/voltage_view.dart';
+import 'package:elastic_dashboard/services/widget_defaults_store.dart';
 
 sealed class NTWidgetModel extends ChangeNotifier {
   String get type;
@@ -70,6 +57,10 @@ sealed class NTWidgetModel extends ChangeNotifier {
 
   @mustCallSuper
   Map<String, dynamic> toJson() => {'topic': topic, 'period': period};
+
+  /// Reusable settings map excluding instance-specific topic/type bindings (#215).
+  Map<String, dynamic> toPropertiesJson() =>
+      WidgetDefaultsStore.extractReusableProperties(toJson());
 
   void init();
 
@@ -173,55 +164,10 @@ class SingleTopicNTWidgetModel extends NTWidgetModel {
     createTopicIfNull();
     dataType = ntStructMeta?.type ?? ntTopic?.type ?? dataType;
 
-    NT4DataType? ntDataType = dataType?.dataType;
-
-    if (ntDataType == null || dataType == null) {
-      return [type];
-    }
-
-    List<String> availableTypes = [];
-
-    // Add all type-specific widgets first
-
-    if (ntDataType == NT4DataType.boolean) {
-      availableTypes.addAll([
-        BooleanBox.widgetType,
-        ToggleSwitch.widgetType,
-        ToggleButton.widgetType,
-      ]);
-    }
-
-    if (ntDataType.isNumber) {
-      availableTypes.addAll([
-        NumberBar.widgetType,
-        NumberSlider.widgetType,
-        VoltageView.widgetType,
-        RadialGaugeWidget.widgetType,
-        GraphWidget.widgetType,
-        MatchTimeWidget.widgetType,
-      ]);
-    }
-
-    // Special color widgets for string and string arrays
-    if (ntDataType == NT4DataType.string) {
-      if (dataType!.isArray) {
-        availableTypes.add(MultiColorView.widgetType);
-      } else {
-        availableTypes.add(SingleColorView.widgetType);
-      }
-    }
-
-    // Add the rest of the default widgets for anything that is viewable
-    if (dataType!.isViewable) {
-      availableTypes.addAll([
-        TextDisplay.widgetType,
-        LargeTextDisplay.widgetType,
-      ]);
-    }
-
-    availableTypes.add(type);
-
-    return availableTypes.toSet().toList();
+    return NTWidgetRegistry.getAvailableDisplayTypesForSingleTopic(
+      dataType: dataType,
+      currentType: type,
+    );
   }
 
   @override
@@ -352,14 +298,8 @@ class MultiTopicNTWidgetModel extends NTWidgetModel {
   }
 
   @override
-  List<String> getAvailableDisplayTypes() {
-    if (type == DropdownChooser.widgetType ||
-        type == SplitButtonChooser.widgetType) {
-      return [DropdownChooser.widgetType, SplitButtonChooser.widgetType];
-    }
-
-    return [type];
-  }
+  List<String> getAvailableDisplayTypes() =>
+      NTWidgetRegistry.getAvailableDisplayTypesForMultiTopic(type);
 
   @override
   void softDispose({bool deleting = false}) {}

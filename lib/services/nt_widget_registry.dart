@@ -8,6 +8,8 @@ import 'package:elastic_dashboard/services/nt4_client.dart';
 import 'package:elastic_dashboard/services/nt4_type.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/settings.dart';
+import 'package:elastic_dashboard/services/widget_defaults_store.dart';
+import 'package:elastic_dashboard/services/widget_matcher.dart';
 import 'package:elastic_dashboard/widgets/draggable_containers/draggable_widget_container.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/accelerometer.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/camera_stream.dart';
@@ -84,6 +86,10 @@ class NTWidgetRegistry {
   static final Map<String, double> _defaultWidthMap = {};
   static final Map<String, double> _defaultHeightMap = {};
 
+  static final Map<String, String> _aliasToCanonicalMap = {};
+  static final Map<String, WidgetMatcher> _singleTopicMatchers = {};
+  static final Map<String, WidgetMatcher> _multiTopicMatchers = {};
+
   static const double _normalSize = 128.0;
 
   NTWidgetRegistry._();
@@ -96,35 +102,36 @@ class NTWidgetRegistry {
 
     logger.info('Configuring NT Widget Builder');
 
+    // Boolean single-topic widgets (ordered by display priority)
     registerSingleTopic(
       name: BooleanBox.widgetType,
       model: BooleanBoxModel.new,
       widget: BooleanBox.new,
       fromJson: BooleanBoxModel.fromJson,
+      matcher: const WidgetMatcher(dataTypes: {NT4DataType.boolean}),
     );
 
-    registerSingleTopic(
-      name: GraphWidget.widgetType,
-      model: GraphModel.new,
-      widget: GraphWidget.new,
-      fromJson: GraphModel.fromJson,
-      minWidth: _normalSize * 2,
-      minHeight: _normalSize * 2,
+    registerWithoutModel(
+      name: ToggleSwitch.widgetType,
+      widget: ToggleSwitch.new,
+      matcher: const WidgetMatcher(dataTypes: {NT4DataType.boolean}),
     );
 
-    registerSingleTopic(
-      name: MatchTimeWidget.widgetType,
-      model: MatchTimeModel.new,
-      widget: MatchTimeWidget.new,
-      fromJson: MatchTimeModel.fromJson,
+    registerWithoutModel(
+      name: ToggleButton.widgetType,
+      widget: ToggleButton.new,
+      minHeight: _normalSize * 0.8,
+      matcher: const WidgetMatcher(dataTypes: {NT4DataType.boolean}),
     );
 
+    // Numeric single-topic widgets (ordered by display priority)
     registerSingleTopic(
       name: NumberBar.widgetType,
       model: NumberBarModel.new,
       widget: NumberBar.new,
       fromJson: NumberBarModel.fromJson,
       minHeight: _normalSize,
+      matcher: const WidgetMatcher(includeNumbers: true),
     );
 
     registerSingleTopic(
@@ -133,6 +140,16 @@ class NTWidgetRegistry {
       widget: NumberSlider.new,
       fromJson: NumberSliderModel.fromJson,
       minHeight: _normalSize,
+      matcher: const WidgetMatcher(includeNumbers: true),
+    );
+
+    registerSingleTopic(
+      name: VoltageView.widgetType,
+      model: VoltageViewModel.new,
+      widget: VoltageView.new,
+      fromJson: VoltageViewModel.fromJson,
+      minHeight: _normalSize,
+      matcher: const WidgetMatcher(includeNumbers: true),
     );
 
     registerSingleTopic(
@@ -143,24 +160,64 @@ class NTWidgetRegistry {
       fromJson: RadialGaugeModel.fromJson,
       minWidth: _normalSize * 1.6,
       minHeight: _normalSize * 1.6,
+      matcher: const WidgetMatcher(includeNumbers: true),
     );
 
+    registerSingleTopic(
+      name: GraphWidget.widgetType,
+      model: GraphModel.new,
+      widget: GraphWidget.new,
+      fromJson: GraphModel.fromJson,
+      minWidth: _normalSize * 2,
+      minHeight: _normalSize * 2,
+      matcher: const WidgetMatcher(includeNumbers: true),
+    );
+
+    registerSingleTopic(
+      name: MatchTimeWidget.widgetType,
+      model: MatchTimeModel.new,
+      widget: MatchTimeWidget.new,
+      fromJson: MatchTimeModel.fromJson,
+      matcher: const WidgetMatcher(includeNumbers: true),
+    );
+
+    // String / String-array color widgets
+    registerWithoutModel(
+      name: MultiColorView.widgetType,
+      widget: MultiColorView.new,
+      matcher: const WidgetMatcher(
+        dataTypes: {NT4DataType.string},
+        isArray: true,
+      ),
+    );
+
+    registerWithoutModel(
+      name: SingleColorView.widgetType,
+      widget: SingleColorView.new,
+      matcher: const WidgetMatcher(
+        dataTypes: {NT4DataType.string},
+        isArray: false,
+      ),
+    );
+
+    // Generic viewable single-topic widgets
     registerSingleTopic(
       name: TextDisplay.widgetType,
       aliases: {'Text View'},
       model: TextDisplayModel.new,
       widget: TextDisplay.new,
       fromJson: TextDisplayModel.fromJson,
+      matcher: const WidgetMatcher(includeViewable: true),
     );
 
-    registerSingleTopic(
-      name: VoltageView.widgetType,
-      model: VoltageViewModel.new,
-      widget: VoltageView.new,
-      fromJson: VoltageViewModel.fromJson,
-      minHeight: _normalSize,
+    registerWithoutModel(
+      name: LargeTextDisplay.widgetType,
+      widget: LargeTextDisplay.new,
+      minHeight: _normalSize * 0.8,
+      matcher: const WidgetMatcher(includeViewable: true),
     );
 
+    // Multi-topic widgets
     registerMultiTopic(
       name: AccelerometerWidget.widgetType,
       model: AccelerometerModel.new,
@@ -230,6 +287,7 @@ class NTWidgetRegistry {
       widget: DropdownChooser.new,
       fromJson: DropdownChooserModel.fromJson,
       minHeight: _normalSize * 0.85,
+      matcher: const WidgetMatcher(displayGroup: 'String Chooser'),
     );
 
     registerMultiTopic(
@@ -346,6 +404,7 @@ class NTWidgetRegistry {
       model: SplitButtonChooserModel.new,
       widget: SplitButtonChooser.new,
       fromJson: SplitButtonChooserModel.fromJson,
+      matcher: const WidgetMatcher(displayGroup: 'String Chooser'),
     );
 
     registerMultiTopic(
@@ -386,34 +445,89 @@ class NTWidgetRegistry {
       defaultWidth: 2,
     );
 
-    registerWithoutModel(
-      name: LargeTextDisplay.widgetType,
-      widget: LargeTextDisplay.new,
-      minHeight: _normalSize * 0.8,
-    );
-
-    registerWithoutModel(
-      name: ToggleButton.widgetType,
-      widget: ToggleButton.new,
-      minHeight: _normalSize * 0.8,
-    );
-
-    registerWithoutModel(
-      name: ToggleSwitch.widgetType,
-      widget: ToggleSwitch.new,
-    );
-
-    registerWithoutModel(
-      name: SingleColorView.widgetType,
-      widget: SingleColorView.new,
-    );
-
-    registerWithoutModel(
-      name: MultiColorView.widgetType,
-      widget: MultiColorView.new,
-    );
-
     _initialized = true;
+  }
+
+  static String canonicalName(String typeOrAlias) {
+    ensureInitialized();
+    return _aliasToCanonicalMap[typeOrAlias] ?? typeOrAlias;
+  }
+
+  static List<String> getAvailableDisplayTypesForSingleTopic({
+    required NT4Type? dataType,
+    required String currentType,
+  }) {
+    ensureInitialized();
+
+    if (dataType == null) {
+      return [currentType];
+    }
+
+    final specificTypes = <String>[];
+    final fallbackTypes = <String>[];
+
+    for (final entry in _singleTopicMatchers.entries) {
+      if (!entry.value.matchesSingleTopic(dataType)) {
+        continue;
+      }
+      if (entry.value.isGenericViewableFallback) {
+        fallbackTypes.add(entry.key);
+      } else {
+        specificTypes.add(entry.key);
+      }
+    }
+
+    return <String>{
+      ...specificTypes,
+      ...fallbackTypes,
+      currentType,
+    }.toList();
+  }
+
+  static List<String> getAvailableDisplayTypesForMultiTopic(
+    String currentType,
+  ) {
+    ensureInitialized();
+
+    final canonical = canonicalName(currentType);
+    final group = _multiTopicMatchers[canonical]?.displayGroup;
+    if (group == null) {
+      return [currentType];
+    }
+
+    final matches = <String>[
+      for (final entry in _multiTopicMatchers.entries)
+        if (entry.value.displayGroup == group) entry.key,
+    ];
+    if (!matches.contains(canonical) && !matches.contains(currentType)) {
+      matches.add(currentType);
+    }
+    return matches;
+  }
+
+  static String? matchUntypedTableWidgetType(
+    bool Function(String rowName) hasRow,
+  ) {
+    ensureInitialized();
+
+    for (final entry in _multiTopicMatchers.entries) {
+      if (entry.value.matchesUntypedTable(hasRow)) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+
+  static String? matchPrimarySingleTopicWidgetType(NT4Type dataType) {
+    ensureInitialized();
+
+    for (final entry in _singleTopicMatchers.entries) {
+      if (!entry.value.isGenericViewableFallback &&
+          entry.value.matchesSingleTopic(dataType)) {
+        return entry.key;
+      }
+    }
+    return null;
   }
 
   static NTWidget? buildNTWidgetFromModel(NTWidgetModel model, {Key? key}) {
@@ -433,11 +547,32 @@ class NTWidgetRegistry {
     String topic, {
     NT4Type? dataType,
     double? period,
+    bool ignoreSavedDefaults = false,
   }) {
+    ensureInitialized();
+
+    final canonical = canonicalName(type);
+    final savedDefaults = ignoreSavedDefaults
+        ? null
+        : WidgetDefaultsStore.getDefaults(preferences, canonical);
+
+    if (savedDefaults != null && _modelJsonBuildMap.containsKey(type)) {
+      final mergedJson = <String, dynamic>{
+        ...savedDefaults,
+        'topic': topic,
+        'data_type': ?dataType?.serialize(),
+        'struct_meta': ?ntStructMeta?.toJson(),
+        'period': ?period,
+      };
+      return _modelJsonBuildMap[type]!(
+        ntConnection: ntConnection,
+        preferences: preferences,
+        jsonData: mergedJson,
+      );
+    }
+
     period ??=
         preferences.getDouble(PrefKeys.defaultPeriod) ?? Defaults.defaultPeriod;
-
-    ensureInitialized();
 
     if (_modelNameBuildMap.containsKey(type)) {
       return _modelNameBuildMap[type]!(
@@ -562,6 +697,26 @@ class NTWidgetRegistry {
         _widgetNameBuildMap.containsKey(name);
   }
 
+  static void unregister(String name) {
+    final canonical = _aliasToCanonicalMap[name] ?? name;
+    final relatedAliases = _aliasToCanonicalMap.entries
+        .where((e) => e.value == canonical)
+        .map((e) => e.key)
+        .toList();
+    for (final key in {canonical, ...relatedAliases}) {
+      _modelNameBuildMap.remove(key);
+      _modelJsonBuildMap.remove(key);
+      _widgetNameBuildMap.remove(key);
+      _minimumWidthMap.remove(key);
+      _minimumHeightMap.remove(key);
+      _defaultWidthMap.remove(key);
+      _defaultHeightMap.remove(key);
+      _aliasToCanonicalMap.remove(key);
+    }
+    _singleTopicMatchers.remove(canonical);
+    _multiTopicMatchers.remove(canonical);
+  }
+
   static void registerSingleTopic<
     ModelType extends SingleTopicNTWidgetModel,
     WidgetType extends NTWidget
@@ -575,16 +730,26 @@ class NTWidgetRegistry {
     double? minHeight,
     double? defaultWidth,
     double? defaultHeight,
-  }) => registerWithAlias(
-    names: {name, ...?aliases},
-    model: model,
-    widget: widget,
-    fromJson: fromJson,
-    minWidth: minWidth,
-    minHeight: minHeight,
-    defaultWidth: defaultWidth,
-    defaultHeight: defaultHeight,
-  );
+    WidgetMatcher? matcher,
+  }) {
+    final allNames = {name, ...?aliases};
+    for (final alias in allNames) {
+      _aliasToCanonicalMap[alias] = name;
+    }
+    if (matcher != null) {
+      _singleTopicMatchers[name] = matcher;
+    }
+    registerWithAlias(
+      names: allNames,
+      model: model,
+      widget: widget,
+      fromJson: fromJson,
+      minWidth: minWidth,
+      minHeight: minHeight,
+      defaultWidth: defaultWidth,
+      defaultHeight: defaultHeight,
+    );
+  }
 
   static void registerMultiTopic<
     ModelType extends MultiTopicNTWidgetModel,
@@ -599,29 +764,39 @@ class NTWidgetRegistry {
     double? minHeight,
     double? defaultWidth,
     double? defaultHeight,
-  }) => registerWithAlias(
-    names: {name, ...?aliases},
-    model:
-        ({
-          required NTConnection ntConnection,
-          required SharedPreferences preferences,
-          required String topic,
-          double? period,
-          NT4Type? dataType,
-          NT4StructMeta? ntStructMeta,
-        }) => model(
-          ntConnection: ntConnection,
-          preferences: preferences,
-          topic: topic,
-          period: period,
-        ),
-    widget: widget,
-    fromJson: fromJson,
-    minWidth: minWidth,
-    minHeight: minHeight,
-    defaultWidth: defaultWidth,
-    defaultHeight: defaultHeight,
-  );
+    WidgetMatcher? matcher,
+  }) {
+    final allNames = {name, ...?aliases};
+    for (final alias in allNames) {
+      _aliasToCanonicalMap[alias] = name;
+    }
+    if (matcher != null) {
+      _multiTopicMatchers[name] = matcher;
+    }
+    registerWithAlias(
+      names: allNames,
+      model:
+          ({
+            required NTConnection ntConnection,
+            required SharedPreferences preferences,
+            required String topic,
+            double? period,
+            NT4Type? dataType,
+            NT4StructMeta? ntStructMeta,
+          }) => model(
+            ntConnection: ntConnection,
+            preferences: preferences,
+            topic: topic,
+            period: period,
+          ),
+      widget: widget,
+      fromJson: fromJson,
+      minWidth: minWidth,
+      minHeight: minHeight,
+      defaultWidth: defaultWidth,
+      defaultHeight: defaultHeight,
+    );
+  }
 
   static void registerWithoutModel<WidgetType extends NTWidget>({
     required String name,
@@ -631,39 +806,49 @@ class NTWidgetRegistry {
     double? minHeight,
     double? defaultWidth,
     double? defaultHeight,
-  }) => registerWithAlias(
-    names: {name, ...?aliases},
-    model:
-        ({
-          required NTConnection ntConnection,
-          required SharedPreferences preferences,
-          required String topic,
-          double? period,
-          NT4Type? dataType,
-          NT4StructMeta? ntStructMeta,
-        }) => SingleTopicNTWidgetModel.createDefault(
-          ntConnection: ntConnection,
-          preferences: preferences,
-          topic: topic,
-          period: period,
-          type: name,
-          dataType: dataType,
-          ntStructMeta: ntStructMeta,
-        ),
-    widget: widget,
-    fromJson:
-        ({required jsonData, required ntConnection, required preferences}) =>
-            SingleTopicNTWidgetModel.createDefaultFromJson(
-              ntConnection: ntConnection,
-              preferences: preferences,
-              jsonData: jsonData,
-              type: name,
-            ),
-    minWidth: minWidth,
-    minHeight: minHeight,
-    defaultWidth: defaultWidth,
-    defaultHeight: defaultHeight,
-  );
+    WidgetMatcher? matcher,
+  }) {
+    final allNames = {name, ...?aliases};
+    for (final alias in allNames) {
+      _aliasToCanonicalMap[alias] = name;
+    }
+    if (matcher != null) {
+      _singleTopicMatchers[name] = matcher;
+    }
+    registerWithAlias(
+      names: allNames,
+      model:
+          ({
+            required NTConnection ntConnection,
+            required SharedPreferences preferences,
+            required String topic,
+            double? period,
+            NT4Type? dataType,
+            NT4StructMeta? ntStructMeta,
+          }) => SingleTopicNTWidgetModel.createDefault(
+            ntConnection: ntConnection,
+            preferences: preferences,
+            topic: topic,
+            period: period,
+            type: name,
+            dataType: dataType,
+            ntStructMeta: ntStructMeta,
+          ),
+      widget: widget,
+      fromJson:
+          ({required jsonData, required ntConnection, required preferences}) =>
+              SingleTopicNTWidgetModel.createDefaultFromJson(
+                ntConnection: ntConnection,
+                preferences: preferences,
+                jsonData: jsonData,
+                type: name,
+              ),
+      minWidth: minWidth,
+      minHeight: minHeight,
+      defaultWidth: defaultWidth,
+      defaultHeight: defaultHeight,
+    );
+  }
 
   static void
   register<ModelType extends NTWidgetModel, WidgetType extends NTWidget>({
