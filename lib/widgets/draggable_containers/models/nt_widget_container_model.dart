@@ -8,6 +8,7 @@ import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/nt_widget_registry.dart';
 import 'package:elastic_dashboard/services/settings.dart';
 import 'package:elastic_dashboard/services/text_formatter_builder.dart';
+import 'package:elastic_dashboard/services/widget_defaults_store.dart';
 import 'package:elastic_dashboard/widgets/dialog_widgets/dialog_dropdown_chooser.dart';
 import 'package:elastic_dashboard/widgets/dialog_widgets/dialog_text_input.dart';
 import 'package:elastic_dashboard/widgets/draggable_containers/draggable_widget_container.dart';
@@ -127,17 +128,16 @@ class NTWidgetContainerModel extends WidgetContainerModel {
   void showEditProperties(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit Properties'),
-        content: SizedBox(
-          width: 353,
-          child: SingleChildScrollView(
-            child: StatefulBuilder(
-              builder: (context, setState) {
-                List<Widget>? childProperties = childModel.getEditProperties(
-                  context,
-                );
-                return Column(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          List<Widget>? childProperties = childModel.getEditProperties(context);
+          return AlertDialog(
+            title: const Text('Edit Properties'),
+            content: SizedBox(
+              width: 353,
+              child: SingleChildScrollView(
+                child: Column(
+                  key: ObjectKey(childModel),
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -154,25 +154,108 @@ class NTWidgetContainerModel extends WidgetContainerModel {
                     ],
                     // Settings for the NT Connection
                     ...getNTEditProperties(),
+                    const SizedBox(height: 8),
+                    getDefaultSettingsActions(setState),
                   ],
-                );
-              },
+                ),
+              ),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              childModel.refresh();
-            },
-            child: const Text('Close'),
-          ),
-        ],
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  childModel.refresh();
+                },
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
       ),
     ).then((_) {
       childModel.refresh();
     });
+  }
+
+  Widget getDefaultSettingsActions(StateSetter setState) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(5.0),
+              ),
+            ),
+            onPressed: () async {
+              await saveChildAsDefault();
+            },
+            child: const Text('Set as Default', textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(5.0),
+              ),
+            ),
+            onPressed: () {
+              setState(resetChildToDefault);
+            },
+            child: const Text('Reset to Default', textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Future<void> saveChildAsDefault() async {
+    final canonical = NTWidgetRegistry.canonicalName(childModel.type);
+    await WidgetDefaultsStore.saveDefaults(
+      preferences,
+      canonical,
+      childModel.toPropertiesJson(),
+    );
+  }
+
+  void resetChildToDefault() {
+    final currentType = childModel.type;
+    final currentTopic = childModel.topic;
+    final currentStructMeta = switch (childModel) {
+      SingleTopicNTWidgetModel(ntStructMeta: var ntStructMeta) => ntStructMeta,
+      NTWidgetModel() => null,
+    };
+    final currentDataType = childModel is SingleTopicNTWidgetModel
+        ? cast<SingleTopicNTWidgetModel>(childModel).dataType
+        : null;
+
+    childModel.softDispose(deleting: true);
+    childModel.unSubscribe();
+    childModel.dispose();
+
+    childModel = NTWidgetRegistry.buildNTModelFromType(
+      ntConnection,
+      preferences,
+      currentStructMeta,
+      currentType,
+      currentTopic,
+      dataType: currentDataType,
+    );
+
+    child =
+        NTWidgetRegistry.buildNTWidgetFromModel(childModel) ??
+        const EmptyNTWidget();
+
+    minWidth = NTWidgetRegistry.getMinimumWidth(childModel);
+    minHeight = NTWidgetRegistry.getMinimumHeight(childModel);
+
+    notifyListeners();
   }
 
   Widget getWidgetTypeProperties(StateSetter setState) => Column(
@@ -358,7 +441,7 @@ class NTWidgetContainerModel extends WidgetContainerModel {
       switch (childModel) {
         SingleTopicNTWidgetModel(ntStructMeta: var ntStructMeta) =>
           ntStructMeta,
-        MultiTopicNTWidgetModel() => null,
+        NTWidgetModel() => null,
       },
       type,
       childModel.topic,

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'package:collection/collection.dart';
 import 'package:dot_cast/dot_cast.dart';
+import 'package:elastic_sdk/elastic_sdk.dart';
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:logger/logger.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -27,6 +28,7 @@ import 'package:elastic_dashboard/services/field_images.dart';
 import 'package:elastic_dashboard/services/log.dart';
 import 'package:elastic_dashboard/services/nt_connection.dart';
 import 'package:elastic_dashboard/services/nt_widget_registry.dart';
+import 'package:elastic_dashboard/services/runtime_widget_loader.dart';
 import 'package:elastic_dashboard/services/settings.dart';
 
 void main() async {
@@ -79,6 +81,10 @@ void main() async {
   Logger.level = logLevel;
 
   NTWidgetRegistry.ensureInitialized();
+  if (!kIsWeb) {
+    final String appFolderPath = (await getApplicationSupportDirectory()).path;
+    await RuntimeWidgetLoader.loadFromDirectoryPath('$appFolderPath/widgets');
+  }
 
   String ipAddress =
       preferences.getString(PrefKeys.ipAddress) ?? Defaults.ipAddress;
@@ -235,12 +241,14 @@ class Elastic extends StatefulWidget {
   final NTConnection ntConnection;
   final SharedPreferences preferences;
   final String version;
+  final List<ElasticPlugin> plugins;
 
   const Elastic({
     super.key,
     required this.ntConnection,
     required this.preferences,
     required this.version,
+    this.plugins = const [],
   });
 
   @override
@@ -248,6 +256,15 @@ class Elastic extends StatefulWidget {
 }
 
 class _ElasticState extends State<Elastic> {
+  @override
+  void initState() {
+    super.initState();
+    NTWidgetRegistry.ensureInitialized();
+    for (final plugin in widget.plugins) {
+      NTWidgetRegistry.registerPlugin(plugin);
+    }
+  }
+
   late Color teamColor = Color(
     widget.preferences.getInt(PrefKeys.teamColor) ??
         Colors.blueAccent.toARGB32(),
